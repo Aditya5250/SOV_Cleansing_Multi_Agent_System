@@ -52,14 +52,27 @@ class DataQualityAgent:
         """
         Execute profiling and anomaly detection on the mapped DataFrame.
         """
-        # Map source columns to target names for temporary analysis
-        col_rename = {}
+        # Map source columns to unique target names (highest-confidence mapping wins per target)
+        # This prevents duplicate column names in mapped_df (which would make mapped_df[col] a DataFrame instead of a Series).
+        best_mapping_for_target: Dict[str, Tuple[str, float]] = {}
         for src_col, mapping in mappings.items():
+            if src_col not in df.columns:
+                continue
             target = mapping.target_column if hasattr(mapping, "target_column") else mapping.get("target_column")
+            conf = mapping.confidence if hasattr(mapping, "confidence") else mapping.get("confidence", 0.0)
             if target and target in TARGET_FIELDS:
-                col_rename[src_col] = target
+                conf_val = float(conf or 0.0)
+                if target not in best_mapping_for_target or conf_val > best_mapping_for_target[target][1]:
+                    best_mapping_for_target[target] = (src_col, conf_val)
 
-        mapped_df = df.rename(columns=col_rename)
+        mapped_data = {}
+        for target, (src_col, _) in best_mapping_for_target.items():
+            col_obj = df[src_col]
+            if isinstance(col_obj, pd.DataFrame):
+                col_obj = col_obj.iloc[:, 0]
+            mapped_data[target] = col_obj
+
+        mapped_df = pd.DataFrame(mapped_data, index=df.index)
 
         issues: List[DataQualityIssue] = []
         recommendations: List[RecommendationItem] = []

@@ -41,3 +41,53 @@ def test_anomaly_detection_sample_2():
     # Check 100% explainability: every recommendation must have plain-English rationale
     for rec in recommendations:
         assert rec.reasoning and len(rec.reasoning.strip()) > 10
+
+
+def test_duplicate_target_mapping_does_not_raise_dataframe_str_error():
+    """
+    Regression test: when multiple source columns map to the same target field
+    (or an unmapped column shares a name with a target field), DataQualityAgent
+    must not create duplicate columns in mapped_df or crash with:
+    'DataFrame' object has no attribute 'str'.
+    """
+    import pandas as pd
+    from backend.app.schemas.sov_schema import ColumnMapping
+
+    df = pd.DataFrame({
+        "Building Value": ["$1,000,000", "$2,000,000"],
+        "Real Property": ["$1,000,000", "$2,000,000"],
+        "State": ["California", "TX"],
+        "Province": ["CA", "TX"],
+        "Address": ["123 Main St", "456 Oak Ave"],
+        "Street_Addr": ["123 Main St", "456 Oak Ave"],
+    })
+
+    mappings = {
+        "Building Value": ColumnMapping(
+            source_column="Building Value", target_column="Building Value",
+            confidence=1.0, method="exact", reasoning="exact"
+        ),
+        "Real Property": ColumnMapping(
+            source_column="Real Property", target_column="Building Value",
+            confidence=0.85, method="fuzzy", reasoning="fuzzy"
+        ),
+        "State": ColumnMapping(
+            source_column="State", target_column="State",
+            confidence=1.0, method="exact", reasoning="exact"
+        ),
+        "Province": ColumnMapping(
+            source_column="Province", target_column="State",
+            confidence=0.80, method="fuzzy", reasoning="fuzzy"
+        ),
+        "Street_Addr": ColumnMapping(
+            source_column="Street_Addr", target_column="Address",
+            confidence=0.90, method="fuzzy", reasoning="fuzzy"
+        ),
+    }
+
+    quality_agent = DataQualityAgent()
+    report, recommendations = quality_agent.run(df, mappings)
+
+    assert report is not None
+    assert "Building Value" in report.completeness_by_field
+    assert any(issue.issue_type == "currency_symbol" for issue in report.issues)

@@ -58,7 +58,8 @@ class SchemaMappingAgent:
             # Semantic embedding similarity
             sem_target, sem_conf, sem_method, sem_reason = embedding_service.match_column_semantic(col)
 
-            sample_vals = [str(x) for x in df[col].dropna().head(5).tolist()]
+            col_series = df[col].iloc[:, 0] if isinstance(df[col], pd.DataFrame) else df[col]
+            sample_vals = [str(x) for x in col_series.dropna().head(5).tolist()]
 
             # If semantic embedding has good confidence and target not yet taken by high-conf match
             if sem_target and sem_conf >= 0.65 and sem_target not in assigned_targets:

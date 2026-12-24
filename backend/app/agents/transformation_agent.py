@@ -76,7 +76,10 @@ class ControlledTransformationAgent:
         # Step 2: Apply confirmed column mappings
         for src_col, target_col in confirmed_mappings.items():
             if target_col in TARGET_FIELDS and src_col in raw_df.columns:
-                target_df[target_col] = raw_df[src_col].copy()
+                col_obj = raw_df[src_col]
+                if isinstance(col_obj, pd.DataFrame):
+                    col_obj = col_obj.iloc[:, 0]
+                target_df[target_col] = col_obj.copy()
                 audit_log.append(AuditEntry(
                     timestamp=now_str,
                     source_column=src_col,
